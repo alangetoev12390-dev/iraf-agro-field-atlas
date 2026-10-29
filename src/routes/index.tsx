@@ -20,7 +20,7 @@ function Dashboard() {
   const urgent = open.filter((t) => t.priority === "Высокий");
   const area = fields.reduce((s, f) => s + f.area, 0);
   const totalHarvest = harvest.reduce((s, h) => s + h.harvest, 0);
-  const last = finance[finance.length - 1];
+  const last = finance[finance.length - 1]!;
   return (
     <>
       <PageHeader title="Кабинет руководителя" subtitle="Обзор ключевых показателей на условную дату 29.10.2026" />
@@ -46,7 +46,7 @@ function Dashboard() {
         </Panel>
         <Panel title="Сводка">
           <dl className="grid grid-cols-2 gap-4 text-sm">
-            <div><dt className="text-muted-foreground">Влажность зерна (посл.)</dt><dd className="text-lg font-semibold">{harvest[harvest.length - 1].moisture}%</dd></div>
+            <div><dt className="text-muted-foreground">Влажность зерна (посл.)</dt><dd className="text-lg font-semibold">{harvest[harvest.length - 1]!.moisture}%</dd></div>
             <div><dt className="text-muted-foreground">Отгружено за неделю</dt><dd className="text-lg font-semibold">{harvest.reduce((s, h) => s + h.shipped, 0)} т</dd></div>
             <div><dt className="text-muted-foreground">Доходы, октябрь</dt><dd className="text-lg font-semibold">{last.income} млн ₽</dd></div>
             <div><dt className="text-muted-foreground">Расходы, октябрь</dt><dd className="text-lg font-semibold">{last.expense} млн ₽</dd></div>
