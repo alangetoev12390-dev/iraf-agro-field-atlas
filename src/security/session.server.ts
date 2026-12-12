@@ -33,7 +33,7 @@ export type AuthResult =
   | { ok: true; principal: Principal }
   | { ok: false; status: 401 | 403 | 503 };
 
-function tokenFromCookie(request: Request): string | null {
+export function tokenFromCookie(request: Request): string | null {
   const parts = (request.headers.get("cookie") ?? "").split(";");
   const values = parts.map((part) => part.trim()).filter((part) => part.startsWith(SESSION_COOKIE + "="));
   if (values.length !== 1) return null;
@@ -41,7 +41,7 @@ function tokenFromCookie(request: Request): string | null {
   // Canonical unpadded base64url encoding of 32 random bytes.
   return /^[A-Za-z0-9_-]{42}[AEIMQUYcgkosw048]$/.test(value) ? value : null;
 }
-async function digestToken(token: string): Promise<string> {
+export async function digestToken(token: string): Promise<string> {
   const bytes = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(token));
   return Array.from(new Uint8Array(bytes), (b) => b.toString(16).padStart(2, "0")).join("");
 }
