@@ -1,0 +1,30 @@
+{
+  "realm": "iraf-lab",
+  "enabled": true,
+  "displayName": "ИРАФ-АГРО — локальный тест",
+  "registrationAllowed": false,
+  "resetPasswordAllowed": false,
+  "rememberMe": false,
+  "bruteForceProtected": true,
+  "sslRequired": "none",
+  "clients": [
+    {
+      "clientId": "iraf-lab",
+      "enabled": true,
+      "protocol": "openid-connect",
+      "publicClient": true,
+      "standardFlowEnabled": true,
+      "directAccessGrantsEnabled": false,
+      "implicitFlowEnabled": false,
+      "serviceAccountsEnabled": false,
+      "redirectUris": [
+        "https://localhost:18443/auth/callback"
+      ],
+      "webOrigins": [],
+      "attributes": {
+        "pkce.code.challenge.method": "S256"
+      }
+    }
+  ],
+  "users": []
+}
