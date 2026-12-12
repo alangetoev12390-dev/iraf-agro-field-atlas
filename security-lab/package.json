@@ -7,9 +7,13 @@
   },
   "scripts": {
     "test": "node --experimental-strip-types --test check.test.mjs",
-    "smoke": "node smoke.mjs"
+    "smoke": "node smoke.mjs",
+    "build:server": "tsc --strict --target es2022 --module commonjs --outDir build ../src/security/lab-gateway.server.ts ../src/security/sql-pool.server.ts && node -e \"require('fs').writeFileSync('build/package.json',JSON.stringify({type:'commonjs'}))\"",
+    "start": "node start.mjs",
+    "test:https": "node --test https-check.mjs"
   },
   "dependencies": {
-    "openid-client": "6.9.1"
+    "openid-client": "6.9.1",
+    "pg": "8.23.1"
   }
 }
