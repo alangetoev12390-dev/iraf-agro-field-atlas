@@ -1,7 +1,8 @@
 // Unpublished API dispatcher. Mount only in isolated HTTPS lab; existing server.ts stays closed.
 import { touchSession, revokeSession, sameOriginPost } from "./session-lifecycle.server";
-import { listEmployees, type SqlDatabase } from "./postgres-auth.server";
+import { listEmployees, PostgresAuthStore, type SqlDatabase } from "./postgres-auth.server";
 import { listTasks, createTask, changeTaskStatus } from "./tasks.server";
+import { resolvePrincipal } from "./session.server";
 import { canAccess, COMPANY } from "./policy";
 type Config = { db: SqlDatabase; issuer: string; origin: string };
 const headers = {"Cache-Control":"no-store, private","Content-Type":"application/json; charset=utf-8",
@@ -54,7 +55,13 @@ export function createApi(config:Config){
         case "/api/staff":return result(await listEmployees(request,db,issuer));
         // Fresh MFA evidence is not implemented. Never enable this write by trusting client claims.
         case "/api/staff/change":return failure(403);
-        case "/api/assignees":return failure(403); // directory endpoint postponed until transactional authorization exists
+        case "/api/assignees":return await db.transaction(async(tx)=>{
+          const current=await resolvePrincipal(request,new PostgresAuthStore(tx,true),issuer);
+          if(!current.ok)return failure(current.status);
+          if(!canAccess(current.principal,"tasks.manage",{companyId:COMPANY}))return failure(403);
+          const {rows}=await tx.query<{userId:string;displayName:string}>('SELECT user_id AS "userId",display_name AS "displayName" FROM iraf_auth.memberships WHERE company_id=$1 AND active=true ORDER BY display_name,user_id LIMIT 500',[COMPANY]);
+          return json(200,{ok:true,data:rows});
+        });
         case "/api/tasks/create":{const v=await body(request);return v?result(await createTask(request,db,issuer,config.origin,v),201):failure(400);}
         case "/api/tasks/status":{const v=await body(request);if(!v||Object.keys(v).some(k=>!["id","status","version"].includes(k)))return failure(400);
           return result(await changeTaskStatus(request,db,issuer,config.origin,v.id,v.status,v.version));}
