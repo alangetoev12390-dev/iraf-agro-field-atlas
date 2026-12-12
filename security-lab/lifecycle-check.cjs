@@ -1,0 +1,38 @@
+const {test}=require('node:test');const assert=require('node:assert/strict');
+const f=require('./build/lib/finance-summary.js'),m=require('./build/lib/task-model.js');
+const s=require('./build/security/session-lifecycle.server.js'),a=require('./build/security/session.server.js'),t=require('./build/security/tasks.server.js');
+const issuer='https://identity.example.invalid',origin='https://app.example.invalid';
+const id='00000000-0000-4000-8000-000000000001', other='00000000-0000-4000-8000-000000000002', taskId='00000000-0000-4000-8000-000000000003';
+const token='A'.repeat(43), cookie=a.SESSION_COOKIE+'='+token;
+const request=(method='POST',from=origin,c=cookie)=>new Request(origin+'/test',{method,headers:{origin:from,cookie:c}});
+const payload={title:'  Demo  ',priority:'Высокий',due:'2028-02-29',assigneeId:other};
+const identity={issuer,subject:'synthetic',mfaVerified:true};
+function db(role='owner',options={}){
+ const calls=[],now=Date.now(),member={issuer,subject:identity.subject,userId:id,companyId:'iraf-agro',role,active:true,...options.member};
+ const row={id:taskId,companyId:'iraf-agro',title:'Demo',status:'Новое',priority:'Высокий',due:'2028-02-29',assigneeId:id,version:1,...options.row};
+ const query=async(sql,p)=>{calls.push([sql,p]);if(options.fail)throw Error('storage unavailable');
+ if(sql.includes('FROM iraf_auth.sessions WHERE digest')&&sql.includes('issued_at'))return {rows:[{issuer,subject:identity.subject,issuedAt:now-1000,lastSeenAt:now-1000,expiresAt:now+60000,revoked:false,mfaVerified:true}]};
+ if(sql.includes('WHERE issuer=$1 AND subject=$2'))return {rows:[member]};
+ if(sql.includes('SELECT user_id FROM iraf_auth.memberships'))return {rows:options.noAssignee?[]:[{user_id:other}]};
+ if(sql.startsWith('SELECT')&&sql.includes('FROM iraf_work.tasks'))return {rows:[row]};
+ if(sql.startsWith('INSERT INTO iraf_work.tasks'))return {rows:[{...row,id:p[0],title:p[2],assigneeId:p[6]}]};
+ if(sql.startsWith('UPDATE iraf_work.tasks'))return {rows:[{...row,status:p[2],version:row.version+1}]};
+ if(sql.includes('RETURNING digest'))return {rows:[{digest:'synthetic'}]};
+ return {rows:[]};};
+ return {calls,query,transaction:async(fn)=>fn({query})};
+}
+test('finance demo totals and explicit unknown cash balance',()=>{const months=[[8.2,11.4],[6.1,9.8],[9.5,8.7],[14.3,10.2],[18.9,12.6],[22.4,13.1]].map(([income,expense])=>({income,expense}));const categories=[18.4,22.1,15.6,9.3,6.8].map(value=>({value}));assert.deepEqual(f.summarizeDemoFinance(months,categories),{income:7940000000,expense:6580000000,net:1360000000,categoryExpense:7220000000,discrepancy:640000000,cashBalance:null});});
+test('finance invalid amounts, overflow and negative result',()=>{for(const x of [-1,NaN,Infinity,1e20])assert.throws(()=>f.millionToKopecks(x));assert.equal(f.summarizeDemoFinance([{income:0.1,expense:0.2}],[]).net,-10000000);});
+test('task validation trims and rejects injected company or invalid calendar date',()=>{assert.equal(m.parseNewTask(payload).title,'Demo');for(const x of [{...payload,companyId:'other'},{...payload,due:'2027-02-29'},{...payload,assigneeId:'bad'},{...payload,title:' '},{...payload,priority:'bad'}])assert.equal(m.parseNewTask(x),null);});
+test('random session tokens satisfy existing parser and differ',()=>{const x=s.newSessionToken(),y=s.newSessionToken();assert.notEqual(x,y);assert.equal(a.tokenFromCookie(request('POST',origin,a.SESSION_COOKIE+'='+x)),x);assert.equal(Buffer.from(x,'base64url').length,32);});
+test('origin checks reject cross-origin, missing origin, GET and HTTP',()=>{assert.equal(s.sameOriginPost(request(),origin),true);assert.equal(s.sameOriginPost(request('POST','https://evil.invalid'),origin),false);assert.equal(s.sameOriginPost(request('GET'),origin),false);assert.equal(s.sameOriginPost(new Request(origin,{method:'POST'}),origin),false);assert.equal(s.sameOriginPost(request(),'http://app.example.invalid'),false);});
+test('issue rotates old session and stores digest only',async()=>{const d=db();const r=await s.issueSession(request(),d,issuer,identity);assert.equal(r.ok,true);assert.match(r.cookie,/Secure; HttpOnly; SameSite=Lax; Max-Age=28800/);const v=r.cookie.split(';')[0].split('=')[1];const insert=d.calls.find(([q])=>q.startsWith('INSERT INTO iraf_auth.sessions'));assert.equal(insert[1][0],await a.digestToken(v));assert.ok(d.calls.some(([q,p])=>q.startsWith('UPDATE iraf_auth.sessions')&&p[0]!==token));});
+test('issue blocks wrong issuer, inactive user and privileged user without MFA',async()=>{assert.equal((await s.issueSession(request(),db(),issuer,{...identity,issuer:'wrong'})).status,401);assert.equal((await s.issueSession(request(),db('owner',{member:{active:false}}),issuer,identity)).status,403);assert.equal((await s.issueSession(request(),db(),issuer,{...identity,mfaVerified:false})).status,403);});
+test('logout checks origin and revokes by digest, not raw token',async()=>{const d=db();assert.equal((await s.revokeSession(request('GET'),d,origin)).status,403);assert.equal(d.calls.length,0);const r=await s.revokeSession(request(),d,origin);assert.equal(r.ok,true);assert.match(r.cookie,/Max-Age=0/);assert.equal(d.calls[0][1][0],await a.digestToken(token));});
+test('idle refresh validates session and does not extend absolute expiry',async()=>{const d=db();assert.equal((await s.touchSession(request(),d,issuer)).ok,true);const q=d.calls.find(([sql])=>sql.includes('SET last_seen_at'));assert.ok(q[0].includes('expires_at>'));assert.ok(!q[0].includes('SET expires_at'));});
+test('employee list SQL is scoped to own tasks; owner list to company',async()=>{const e=db('employee');assert.equal((await t.listTasks(request('GET'),e,issuer)).ok,true);assert.ok(e.calls.some(([q,p])=>q.includes('assignee_id=$2')&&p[1]===id));const o=db();await t.listTasks(request('GET'),o,issuer);assert.ok(o.calls.some(([q,p])=>q.includes('FROM iraf_work.tasks WHERE company_id=$1')&&p.length===1));});
+test('task creation rejects employee, cross-origin and missing assignee',async()=>{assert.equal((await t.createTask(request(),db('employee'),issuer,origin,payload)).status,403);assert.equal((await t.createTask(request('POST','https://evil.invalid'),db(),issuer,origin,payload)).status,403);assert.equal((await t.createTask(request(),db('owner',{noAssignee:true}),issuer,origin,payload)).status,400);});
+test('owner creates task with audit',async()=>{const d=db();const r=await t.createTask(request(),d,issuer,origin,payload);assert.equal(r.ok,true);assert.equal(r.data.assigneeId,other);assert.ok(d.calls.some(([q])=>q.includes('INSERT INTO iraf_work.task_audit')));});
+test('task status rejects another assignee, stale version and invalid status',async()=>{assert.equal((await t.changeTaskStatus(request(),db('employee',{row:{assigneeId:other}}),issuer,origin,taskId,'В работе',1)).status,404);assert.equal((await t.changeTaskStatus(request(),db(),issuer,origin,taskId,'В работе',2)).status,409);assert.equal((await t.changeTaskStatus(request(),db(),issuer,origin,taskId,'bad',1)).status,400);});
+test('own task status update increments version and writes audit',async()=>{const d=db('employee');const r=await t.changeTaskStatus(request(),d,issuer,origin,taskId,'В работе',1);assert.equal(r.ok,true);assert.equal(r.data.version,2);assert.ok(d.calls.some(([q])=>q.includes('INSERT INTO iraf_work.task_audit')));});
+test('storage failure denies session issuance, logout and tasks',async()=>{const d=db('owner',{fail:true});assert.equal((await s.issueSession(request(),d,issuer,identity)).status,503);assert.equal((await s.revokeSession(request(),d,origin)).status,503);assert.equal((await t.listTasks(request('GET'),d,issuer)).status,503);});
