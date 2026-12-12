@@ -17,8 +17,8 @@ export class PostgresAuthStore implements AuthStore {
   constructor(private readonly db: SqlClient, private readonly lock = false) {}
   async findSession(digest: string): Promise<StoredSession | null> {
     const { rows } = await this.db.query<SessionRow>(
-      `SELECT issuer, subject, extract(epoch FROM issued_at)*1000 AS "issuedAt",
-        extract(epoch FROM last_seen_at)*1000 AS "lastSeenAt", extract(epoch FROM expires_at)*1000 AS "expiresAt",
+      `SELECT issuer, subject, floor(extract(epoch FROM issued_at)*1000) AS "issuedAt",
+        floor(extract(epoch FROM last_seen_at)*1000) AS "lastSeenAt", floor(extract(epoch FROM expires_at)*1000) AS "expiresAt",
         revoked, mfa_verified AS "mfaVerified" FROM iraf_auth.sessions WHERE digest=$1` +
         (this.lock ? " FOR UPDATE" : ""), [digest]);
     const s = rows[0];
