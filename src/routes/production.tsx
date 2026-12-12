@@ -2,6 +2,7 @@ import { createFileRoute } from "@tanstack/react-router";
 import { Bar, BarChart, CartesianGrid, Legend, ResponsiveContainer, Tooltip, XAxis, YAxis } from "recharts";
 import { Kpi, PageHeader, Panel, thCls, tdCls } from "@/components/ui-kit";
 import { harvest } from "@/lib/demo-data";
+import { grainAtMoisture, weightedMoisture } from "@/lib/grain-balance";
 
 export const Route = createFileRoute("/production")({
   head: () => ({
@@ -18,15 +19,19 @@ export const Route = createFileRoute("/production")({
 function Production() {
   const h = harvest.reduce((s, x) => s + x.harvest, 0);
   const sh = harvest.reduce((s, x) => s + x.shipped, 0);
+  const targetMoisture = 14; // DEMO assumption, not an approved real storage target.
+  const dryEquivalent = harvest.reduce((sum, row) => sum + grainAtMoisture(row.harvest, row.moisture, targetMoisture), 0);
+  const moisture = weightedMoisture(harvest);
   return (
     <>
       <PageHeader title="Производство" subtitle="Кукуруза на зерно · уборочная кампания (все цифры ДЕМО)" />
       <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
         <Kpi label="Убрано, 7 дней" value={`${h} т`} hint="поступление на ток" tone="good" />
-        <Kpi label="Средняя влажность" value={`${(harvest.reduce((s, x) => s + x.moisture, 0) / harvest.length).toFixed(1)}%`} hint="при приёмке" tone="warn" />
+        <Kpi label="Средняя влажность" value={moisture === null ? "—" : `${moisture.toFixed(1)}%`} hint="средневзвешенная по массе" tone="warn" />
         <Kpi label="Сушилка" value="78%" hint="загрузка, 42 т/ч" />
-        <Kpi label="Остаток на складе" value={`${1850 + h - sh} т`} hint="сухое зерно" />
+        <Kpi label="Расчётный остаток" value={`${(1850 + dryEquivalent - sh).toFixed(1)} т`} hint="эквивалент при 14% (демо)" />
       </div>
+      <p className="mt-2 text-xs text-muted-foreground">Расчётная модель: начальный остаток 1850 т и отгрузка условно при 14%; всё поступление пересчитано к 14% без учёта очистки и потерь. Не фактический остаток склада.</p>
       <Panel title="Поступление и отгрузка зерна, т (ДЕМО)" className="mt-4">
         <div className="h-72">
           <ResponsiveContainer width="100%" height="100%">
