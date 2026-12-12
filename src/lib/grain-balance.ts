@@ -5,7 +5,7 @@ export function grainAtMoisture(wetTonnes: number, incomingPercent: number, targ
       targetPercent < 0 || targetPercent >= 100 || incomingPercent < targetPercent) {
     throw new RangeError("Invalid drying parameters");
   }
-  return wetTonnes * (100 - incomingPercent) / (100 - targetPercent);
+  return wetTonnes * ((100 - incomingPercent) / (100 - targetPercent));
 }
 
 export function weightedMoisture(rows: readonly { harvest: number; moisture: number }[]): number | null {
@@ -15,6 +15,7 @@ export function weightedMoisture(rows: readonly { harvest: number; moisture: num
         row.moisture < 0 || row.moisture >= 100) throw new RangeError("Invalid harvest row");
     mass += row.harvest;
     water += row.harvest * row.moisture;
+    if (!Number.isFinite(mass) || !Number.isFinite(water)) throw new RangeError("Harvest totals out of range");
   }
   return mass === 0 ? null : water / mass;
 }
