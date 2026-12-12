@@ -8,9 +8,10 @@
   "scripts": {
     "test": "node --experimental-strip-types --test check.test.mjs",
     "smoke": "node smoke.mjs",
-    "build:server": "tsc --strict --target es2022 --module commonjs --outDir build ../src/security/lab-gateway.server.ts ../src/security/sql-pool.server.ts && node -e \"require('fs').writeFileSync('build/package.json',JSON.stringify({type:'commonjs'}))\"",
+    "build:server": "node ../node_modules/typescript/bin/tsc --strict --target es2022 --module commonjs --rootDir ../src --outDir build ../src/security/lab-gateway.server.ts ../src/security/sql-pool.server.ts && node -e \"require('fs').writeFileSync('build/package.json',JSON.stringify({type:'commonjs'}))\"",
     "start": "node start.mjs",
-    "test:https": "node --test https-check.mjs"
+    "test:https": "node --test https-check.mjs",
+    "test:offline": "bash verify-offline.sh"
   },
   "dependencies": {
     "openid-client": "6.9.1",
