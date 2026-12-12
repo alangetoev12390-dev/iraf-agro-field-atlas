@@ -2,6 +2,7 @@ import { createFileRoute } from "@tanstack/react-router";
 import { CartesianGrid, Legend, Line, LineChart, ResponsiveContainer, Tooltip, XAxis, YAxis } from "recharts";
 import { Kpi, PageHeader, Panel, thCls, tdCls } from "@/components/ui-kit";
 import { finance, expenseItems, operations, rub, fmtDate } from "@/lib/demo-data";
+import { summarizeDemoFinance, formatMillion } from "@/lib/finance-summary";
 
 export const Route = createFileRoute("/finance")({
   head: () => ({
@@ -16,17 +17,18 @@ export const Route = createFileRoute("/finance")({
 });
 
 function Finance() {
-  const inc = finance.reduce((s, x) => s + x.income, 0);
-  const exp = finance.reduce((s, x) => s + x.expense, 0);
-  const maxItem = Math.max(...expenseItems.map((e) => e.value));
+  const totals = summarizeDemoFinance(finance, expenseItems);
+  const maxItem = Math.max(1, ...expenseItems.map((e) => e.value));
   return (
     <>
       <PageHeader title="Финансы" subtitle="Условные показатели за май–октябрь 2026, млн ₽ (ДЕМО)" />
       <div className="grid grid-cols-2 gap-3 lg:grid-cols-3">
-        <Kpi label="Доходы" value={`${inc.toFixed(1)} млн ₽`} hint="за 6 мес." tone="good" />
-        <Kpi label="Расходы" value={`${exp.toFixed(1)} млн ₽`} hint="за 6 мес." tone="warn" />
-        <Kpi label="Денежный остаток" value="12,7 млн ₽" hint="на 29.10.2026" />
+        <Kpi label="Доходы" value={formatMillion(totals.income)} hint="за 6 мес." tone="good" />
+        <Kpi label="Расходы" value={formatMillion(totals.expense)} hint="за 6 мес." tone="warn" />
+        <Kpi label="Доходы минус расходы" value={formatMillion(totals.net)} hint="расчётная разница, не чистая прибыль" />
       </div>
+      <p className="mt-3 text-sm text-muted-foreground">Денежный остаток не определён: нет начального остатка и полного реестра денежных потоков.</p>
+      {totals.discrepancy !== 0 && <p role="status" className="mt-2 rounded-lg border border-warning p-3 text-sm">Расхождение демо-данных: статьи {formatMillion(totals.categoryExpense)}, месячные расходы {formatMillion(totals.expense)}. Разница {formatMillion(totals.discrepancy)}. Наборы не сверены.</p>}
       <div className="mt-4 grid gap-4 lg:grid-cols-3">
         <Panel title="Доходы и расходы, млн ₽ (ДЕМО)" className="lg:col-span-2">
           <div className="h-72">
@@ -40,7 +42,7 @@ function Finance() {
             </ResponsiveContainer>
           </div>
         </Panel>
-        <Panel title="Расходы по статьям, млн ₽">
+        <Panel title="Расходы по статьям (несверенный демо-набор), млн ₽">
           <ul className="space-y-3">
             {expenseItems.map((e) => (
               <li key={e.name}>
@@ -51,7 +53,7 @@ function Finance() {
           </ul>
         </Panel>
       </div>
-      <Panel title="Условные операции (ДЕМО)" className="mt-4">
+      <Panel title="Примеры операций (не полный реестр, ДЕМО)" className="mt-4">
         <div className="overflow-x-auto">
           <table className="w-full min-w-[560px]">
             <thead className="border-b bg-muted/60"><tr>
