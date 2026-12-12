@@ -42,6 +42,7 @@ services:
     volumes:
       - app-data:/var/lib/postgresql/data
       - ../db/migrations/001_iraf_auth.sql:/docker-entrypoint-initdb.d/001_iraf_auth.sql:ro
+      - ../db/migrations/002_iraf_tasks.sql:/docker-entrypoint-initdb.d/002_iraf_tasks.sql:ro
     healthcheck:
       test: ["CMD-SHELL", "pg_isready -U iraf_lab_migrator -d iraf_lab"]
       interval: 5s
