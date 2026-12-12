@@ -55,20 +55,22 @@ function validSession(s: StoredSession, issuer: string, now: number): boolean {
 }
 
 export async function resolvePrincipal(
-  request: Request, store: AuthStore, trustedIssuer: string, now = Date.now(),
+  request: Request, store: AuthStore, trustedIssuer: string, now?: number,
 ): Promise<AuthResult> {
   if (!trustedIssuer) return { ok: false, status: 503 };
   const token = tokenFromCookie(request);
   if (!token) return { ok: false, status: 401 };
   try {
     const session = await store.findSession(await digestToken(token));
-    if (!session || !validSession(session, trustedIssuer, now)) return { ok: false, status: 401 };
+    if (!session || !validSession(session, trustedIssuer, now ?? Date.now())) return { ok: false, status: 401 };
     const member = await store.findMembership(session.issuer, session.subject);
     if (!member || member.issuer !== session.issuer || member.subject !== session.subject ||
       member.active !== true || member.companyId !== COMPANY ||
       typeof member.userId !== "string" || !member.userId || !roles.includes(member.role)) {
       return { ok: false, status: 403 };
     }
+    // A membership lock may have delayed the request beyond expiry.
+    if (!validSession(session, trustedIssuer, now ?? Date.now())) return { ok: false, status: 401 };
     if ((member.role === "owner" || member.role === "chief_accountant") && session.mfaVerified !== true) {
       return { ok: false, status: 403 };
     }
@@ -83,7 +85,7 @@ export async function resolvePrincipal(
 // Call per operation, not just once when rendering the page.
 export async function authorizeOperation(
   request: Request, store: AuthStore, trustedIssuer: string, action: Action,
-  resource: Resource, now = Date.now(),
+  resource: Resource, now?: number,
 ): Promise<AuthResult> {
   const auth = await resolvePrincipal(request, store, trustedIssuer, now);
   if (!auth.ok) return auth;
