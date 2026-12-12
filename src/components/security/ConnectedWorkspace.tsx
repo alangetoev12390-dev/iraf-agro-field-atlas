@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useRef, useState } from "react";
 import { irafApi, ApiError, type Viewer, type Assignee } from "../../lib/iraf-api";
 import { taskStatuses, taskPriorities, type NewTask, type TaskStatus, type TaskPriority } from "../../lib/task-model";
 import type { TaskRow } from "../../security/tasks.server";
@@ -12,6 +12,7 @@ export function ConnectedWorkspace(){
   const [assignees,setAssignees]=useState<Assignee[]>([]);
   const [staff,setStaff]=useState<StaffRow[]>([]);
   const [busy,setBusy]=useState(false);
+  const operationPending=useRef(false);
   const [notice,setNotice]=useState("");
   const [draft,setDraft]=useState<NewTask>({title:"",due:"",priority:"Средний",assigneeId:""});
   function clear(){setViewer(null);setTasks([]);setAssignees([]);setStaff([]);setDraft({title:"",due:"",priority:"Средний",assigneeId:""});}
@@ -25,10 +26,11 @@ export function ConnectedWorkspace(){
     setViewer(me);setTasks(rows);setAssignees(people);setStaff(employees);
   }
   async function run(work:()=>Promise<void>){
-    if(busy)return;
+    if(operationPending.current)return;
+    operationPending.current=true;
     setBusy(true);setNotice("");
     try{await work();}catch(e){clear();setNotice(e instanceof ApiError&&e.status===409?"Данные изменились. Загрузите список заново.": "Операция не подтверждена. Проверьте вход и загрузите данные заново.");}
-    finally{setBusy(false);}
+    finally{operationPending.current=false;setBusy(false);}
   }
   return <section className="space-y-5">
     <h1 className="text-xl font-semibold">Закрытый рабочий кабинет — тестовый интерфейс</h1>
