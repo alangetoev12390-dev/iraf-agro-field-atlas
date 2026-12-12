@@ -1,0 +1,55 @@
+# Local synthetic-data lab only. Do not deploy this configuration.
+name: iraf-security-lab
+services:
+  identity-db:
+    image: postgres:17
+    environment:
+      POSTGRES_DB: keycloak_lab
+      POSTGRES_USER: keycloak_lab
+      POSTGRES_PASSWORD: ${LAB_IDENTITY_DB_PASSWORD:?set local secret}
+    networks: [identity]
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U keycloak_lab -d keycloak_lab"]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+    volumes: [identity-data:/var/lib/postgresql/data]
+  keycloak:
+    image: quay.io/keycloak/keycloak:26.8.2
+    command: ["start-dev", "--import-realm"]
+    environment:
+      KC_DB: postgres
+      KC_DB_URL: jdbc:postgresql://identity-db:5432/keycloak_lab
+      KC_DB_USERNAME: keycloak_lab
+      KC_DB_PASSWORD: ${LAB_IDENTITY_DB_PASSWORD:?set local secret}
+      KC_BOOTSTRAP_ADMIN_USERNAME: lab-admin
+      KC_BOOTSTRAP_ADMIN_PASSWORD: ${LAB_ADMIN_PASSWORD:?set local secret}
+      KC_HOSTNAME: http://localhost:18080
+    ports: ["127.0.0.1:18080:8080"]
+    volumes: ["./realm/iraf-lab-realm.json:/opt/keycloak/data/import/iraf-lab-realm.json:ro"]
+    networks: [identity]
+    depends_on:
+      identity-db:
+        condition: service_healthy
+  app-db:
+    image: postgres:17
+    environment:
+      POSTGRES_DB: iraf_lab
+      POSTGRES_USER: iraf_lab_migrator
+      POSTGRES_PASSWORD: ${LAB_APP_DB_PASSWORD:?set local secret}
+    ports: ["127.0.0.1:15432:5432"]
+    networks: [application]
+    volumes:
+      - app-data:/var/lib/postgresql/data
+      - ../db/migrations/001_iraf_auth.sql:/docker-entrypoint-initdb.d/001_iraf_auth.sql:ro
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U iraf_lab_migrator -d iraf_lab"]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+networks:
+  identity: {}
+  application: {}
+volumes:
+  identity-data: {}
+  app-data: {}
